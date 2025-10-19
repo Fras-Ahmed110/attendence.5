@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ziex — إدارة الطلاب / Students</title>
+  <!-- ربط ملف CSS الخارجي -->
+  <link rel="stylesheet" href="style.css">
+</head>
+
+        
+        
+</head>
+
+<body>
+    
+<div class="card">
+  <div class="logo-container">
+    <img src="1f4ea5a3-848b-4cab-85bc-57e828001af1.jpeg" alt="شعار الموقع" class="logo">
+  </div>
+
+  <h2 style="text-align:center;">إضافة طالب جديد — Add Student</h2>
+
+  <div style="text-align:center; margin-bottom:20px;">
+    <button class="btn-scan" onclick="window.location.href='scan.html'">
+      📷 تسجيل حضور الطلاب / Scan Attendance
+    </button>
+  </div>
+
+
+        <div class="row">
+            <div class="col">
+                <label>الاسم الأول / First Name</label>
+                <input id="firstName" placeholder="مثال: أحمد" />
+            </div>
+            <div class="col">
+                <label>اسم العائلة / Last Name</label>
+                <input id="lastName" placeholder="مثال: محمد" />
+            </div>
+        </div>
+
+        <label>رقم الواتساب (بدون +) / WhatsApp number (without +)</label>
+        <input id="phone" placeholder="مثال: 2010XXXXXXXX" />
+
+        <label>أسماء المدرسين (مفصولة بفاصلة) / Teachers (comma separated)</label>
+        <input id="teachers" placeholder="مثال: مستر علي، مستر خالد" />
+
+ <div class="actions" style="margin-top:8px;">
+  <button id="addBtn" class="btn-action">
+    أضف طالب واصنع QR — Add & Generate QR
+  </button>
+
+  <button id="refreshBtn" class="btn-action">
+    تحديث القائمة — Refresh
+  </button>
+</div>
+
+
+        <div id="qrResult" class="qr-box"></div>
+    </div>
+
+    <div class="card">
+        <h3>بحث الطالب / Search Student</h3>
+        <input id="search" placeholder="ابحث بالاسم أو الكود — Search by name or QR code" />
+        <div id="searchResult"></div>
+    </div>
+
+    <div class="card">
+        <h3>قائمة الطلاب / Students</h3>
+        <table id="studentsTable">
+            <thead>
+                <tr>
+                    <th>الإجراءات</th>
+                    <th>الكود</th>
+                    <th>اسم الطالب</th>
+                    <th>المدرسون</th>
+                    <th>هاتف</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <div class="card">
+        <h3>سجل الحضور — Attendance Log</h3>
+        <table id="logTable">
+            <thead>
+                <tr>
+                    <th>الوقت</th>
+                    <th>التاريخ</th>
+                    <th>المدرس</th>
+                    <th>الطالب</th>
+                    <th>الكود</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <script>
+        const firstName = document.getElementById('firstName');
+        const lastName = document.getElementById('lastName');
+        const phone = document.getElementById('phone');
+        const teachers = document.getElementById('teachers');
+        const addBtn = document.getElementById('addBtn');
+        const refreshBtn = document.getElementById('refreshBtn');
+        const qrResult = document.getElementById('qrResult');
+        const studentsTableBody = document.querySelector('#studentsTable tbody');
+        const logTableBody = document.querySelector('#logTable tbody');
+        const search = document.getElementById('search');
+        const searchResult = document.getElementById('searchResult');
+        const toast = document.getElementById('toast');
+
+        function showToast(text) {
+            toast.textContent = text;
+            toast.style.display = 'block';
+            setTimeout(() => toast.style.display = 'none', 3500);
+        }
+
+        async function fetchStudents() {
+            const res = await fetch('/api/students');
+            const j = await res.json();
+            renderStudents(j.students || []);
+        }
+
+        function renderStudents(list) {
+            studentsTableBody.innerHTML = '';
+            list.forEach(s => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+        <td style="text-align:center">
+          <button onclick="downloadQR('${s.qrId}')">تحميل QR</button>
+          <button onclick="deleteStudent('${s.id}')">حذف</button>
+        </td>
+        <td>${s.qrId}</td>
+        <td>${s.firstName} ${s.lastName || ''}</td>
+        <td>${s.teachers || ''}</td>
+        <td>${s.phone || ''}</td>
+      `;
+                studentsTableBody.appendChild(tr);
+            });
+        }
+
+        async function fetchLog(q = '') {
+            const res = await fetch('/api/attendance-log' + (q ? '?q=' + encodeURIComponent(q) : ''));
+            const j = await res.json();
+            renderLog(j.logs || []);
+        }
+
+        function renderLog(list) {
+            logTableBody.innerHTML = '';
+            list.forEach(r => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+        <td>${r.time}</td>
+        <td>${r.date}</td>
+        <td>${r.teacher}</td>
+        <td>${r.firstName || ''} ${r.lastName || ''}</td>
+        <td>${r.qrId || ''}</td>
+      `;
+                logTableBody.appendChild(tr);
+            });
+        }
+
+        async function downloadQR(qrId) {
+            // open image in new tab so user can save/print
+            const url = `/qrcodes/${encodeURIComponent(qrId)}.png`;
+            window.open(url, '_blank');
+        }
+
+        async function deleteStudent(id) {
+            if (!confirm('هل تريد حذف هذا الطالب؟\nAre you sure to delete this student?')) return;
+            await fetch('/api/students/' + encodeURIComponent(id), {
+                method: 'DELETE'
+            });
+            showToast('تم الحذف / Deleted');
+            await loadAll();
+        }
+
+        addBtn.addEventListener("click", async() => {
+            const fn = firstName.value.trim();
+            if (!fn) return alert("⚠️ الاسم الأول مطلوب / First name required");
+
+            const data = {
+                firstName: fn,
+                lastName: lastName.value.trim(),
+                phone: phone.value.trim(),
+                teachers: teachers.value.trim(),
+            };
+
+            addBtn.disabled = true;
+
+            try {
+                fetch("http://localhost:3000/api/students", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify(data),
+                })
+
+                .then(async(res) => {
+                        const response = await res.json();
+                        if (res.ok && response.success) {
+                            alert(`✅ ${response.message}\n📸 كود الطالب: ${response.qrId}`);
+                        } else {
+                            alert(`⚠️ فشل الإضافة: ${response.message || "حدث خطأ غير معروف"}`);
+                        }
+                    })
+                    .catch((err) => {
+                        console.error("❌ Fetch Error:", err);
+                        alert("حدث خطأ أثناء الاتصال بالسيرفر");
+                    })
+                    .finally(() => {
+                        addBtn.disabled = false;
+                    });
+            } catch (error) {
+                console.error("💥 Unexpected Error:", error);
+                alert("حدث خطأ غير متوقع أثناء تنفيذ العملية");
+                addBtn.disabled = false;
+            }
+        });
+
+
+
+        refreshBtn.addEventListener('click', loadAll);
+
+        search.addEventListener('input', async() => {
+            const q = search.value.trim();
+            if (!q) {
+                searchResult.innerHTML = '';
+                await loadAll();
+                return;
+            }
+            const res = await fetch('/api/search?q=' + encodeURIComponent(q));
+            const j = await res.json();
+            // show results
+            searchResult.innerHTML = `<div class="small">نتائج البحث / Search results: ${j.students.length}</div>`;
+            renderStudents(j.students);
+        });
+
+        async function loadAll() {
+            await fetchStudents();
+            await fetchLog();
+        }
+
+        // initial
+        loadAll();
+    </script>
+
+</body>
+
+</html>
